@@ -1,0 +1,90 @@
+﻿version: "3.9"
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: meetnote
+      MYSQL_USER: meetnote
+      MYSQL_PASSWORD: password
+    ports:
+      # host 3307 -> container 3306 to avoid clashing with a local MySQL on 3306
+      - "3307:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ppassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override host names so containers reach each other by service name
+      DATABASE_URL: mysql+aiomysql://meetnote:password@mysql:3306/meetnote?charset=utf8mb4
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+aiomysql://meetnote:password@mysql:3306/meetnote?charset=utf8mb4
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - redis
+      - mysql
+    command: celery -A app.worker.celery_app worker --loglevel=info --concurrency=2
+
+  flower:
+    build: ./backend
+    ports:
+      - "5555:5555"
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - redis
+    command: celery -A app.worker.celery_app flower --port=5555
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_WS_URL: ws://localhost:8000
+    depends_on:
+      - backend
+
+volumes:
+  mysqldata:
+  redisdata:

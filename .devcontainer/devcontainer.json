@@ -1,0 +1,26 @@
+{
+  "name": "MeetNote",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [3000, 8000, 5555],
+  "portsAttributes": {
+    "3000": { "label": "Frontend (MeetNote UI)", "onAutoForward": "openPreview" },
+    "8000": { "label": "Backend API (FastAPI)", "onAutoForward": "notify" },
+    "5555": { "label": "Celery Flower", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "cp -n .env.example .env || true; cp -n frontend/.env.local.example frontend/.env.local || true",
+  "postAttachCommand": {
+    "hint": "echo 'Set ANTHROPIC_API_KEY in .env, then run: docker compose up --build'"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}
